@@ -1,14 +1,21 @@
 package View;
 
+import Model.MenuItem;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
 import java.net.URL;
+import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.DefaultTableModel;
 
 public class NombitsFrame extends JFrame {
+
+    private static final String VALID_USER = "admin";
+    private static final String VALID_PASS = "12345";
 
     private static final Color BG_WINDOW = new Color(250, 250, 250);
     private static final Color BG_OUTER = new Color(216, 218, 221);
@@ -26,15 +33,18 @@ public class NombitsFrame extends JFrame {
 
     private final CardLayout cards = new CardLayout();
     private final JPanel cardPanel = new JPanel(cards);
-    private final JPanel navBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private final JPanel navBar = new JPanel(new BorderLayout(12, 0));
+    private final JPanel navTabsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private final JPanel navRightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
 
     private JTextField usernameField, searchMenuField, searchOrderIdField;
     private JPasswordField passwordField;
-    private JButton loginButton, logoutBtn, sortPriceBtn, addBurgerBtn, addIcedTeaBtn, addFriesBtn;
+    private JButton loginButton, logoutBtn, sortPriceBtn;
     private JButton undoLastChangeBtn, placeOrderBtn, processPaymentBtn, startPreparingBtn, markAsReadyBtn;
+    private JPanel menuGridPanel;
     private JTextArea currentOrderArea, nextUpItemsArea, preparingItemsArea;
     private JLabel totalAmountLabel, selectedOrderLabel, nextUpOrderLabel, nextUpStatusLabel, preparingOrderLabel,
-            preparingStatusLabel;
+            preparingStatusLabel, queueLabel, loginStatusLabel;
     private JTable incomingOrdersTable;
     private DefaultTableModel ordersTableModel;
 
@@ -50,6 +60,17 @@ public class NombitsFrame extends JFrame {
         root.setBorder(new EmptyBorder(14, 14, 14, 14));
 
         navBar.setBackground(BG_WINDOW);
+        navTabsPanel.setBackground(BG_WINDOW);
+        navRightPanel.setBackground(BG_WINDOW);
+        navRightPanel.setBorder(new EmptyBorder(0, 0, 0, 4));
+
+        logoutBtn = boxBtn("Log Out");
+        logoutBtn.addActionListener(e -> logout());
+        navRightPanel.add(logoutBtn);
+
+        navBar.add(navTabsPanel, BorderLayout.WEST);
+        navBar.add(navRightPanel, BorderLayout.EAST);
+
         addNav("1. Menu & Order", "MENU");
         addNav("2. Cashier Dashboard", "CASHIER");
         addNav("3. Kitchen Display", "KITCHEN");
@@ -69,7 +90,7 @@ public class NombitsFrame extends JFrame {
     private void addNav(String label, String screen) {
         JButton b = boxBtn(label);
         b.addActionListener(e -> showScreen(screen));
-        navBar.add(b);
+        navTabsPanel.add(b);
     }
 
     public void showScreen(String name) {
@@ -77,12 +98,34 @@ public class NombitsFrame extends JFrame {
         cards.show(cardPanel, name);
     }
 
+    private void attemptLogin() {
+        String user = usernameField.getText().trim();
+        String pass = new String(passwordField.getPassword());
+
+        if (VALID_USER.equals(user) && VALID_PASS.equals(pass)) {
+            loginStatusLabel.setText(" ");
+            passwordField.setText("");
+            showScreen("MENU");
+        } else {
+            loginStatusLabel.setText("Invalid username or password.");
+            passwordField.setText("");
+            passwordField.requestFocusInWindow();
+        }
+    }
+
+    public void logout() {
+        usernameField.setText("");
+        passwordField.setText("");
+        loginStatusLabel.setText(" ");
+        showScreen("LOGIN");
+    }
+
     private JPanel loginView() {
         JPanel outer = new JPanel(new GridBagLayout());
         outer.setBackground(BG_OUTER);
 
-        JPanel box = cardPanelBox(new BorderLayout(0, 14));
-        box.setPreferredSize(new Dimension(340, 250));
+        JPanel box = cardPanelBox(new BorderLayout(0, 12));
+        box.setPreferredSize(new Dimension(340, 275));
         box.setBorder(new CompoundBorder(
                 new LineBorder(BORDER_SUBTLE, 1),
                 new EmptyBorder(20, 22, 20, 22)));
@@ -92,21 +135,25 @@ public class NombitsFrame extends JFrame {
         header.add(logoLabel("N", 28));
         header.add(lbl("Nombits Login", FONT_TITLE, TEXT_PRIMARY));
 
-        JPanel fields = new JPanel(new GridLayout(4, 1, 0, 6));
+        JPanel fields = new JPanel(new GridLayout(5, 1, 0, 5));
         fields.setOpaque(false);
         usernameField = new JTextField();
         passwordField = new JPasswordField();
         styleUnderline(usernameField);
         styleUnderline(passwordField);
 
+        loginStatusLabel = lbl(" ", FONT_SMALL, TEXT_MUTED);
+
         fields.add(lbl("Username", FONT_SMALL, TEXT_MUTED));
         fields.add(usernameField);
         fields.add(lbl("Password", FONT_SMALL, TEXT_MUTED));
         fields.add(passwordField);
+        fields.add(loginStatusLabel);
 
         loginButton = boxBtn("Login");
         loginButton.setHorizontalAlignment(SwingConstants.CENTER);
-        loginButton.addActionListener(e -> showScreen("MENU"));
+        loginButton.addActionListener(e -> attemptLogin());
+        passwordField.addActionListener(e -> attemptLogin());
 
         box.add(header, BorderLayout.NORTH);
         box.add(fields, BorderLayout.CENTER);
@@ -140,23 +187,18 @@ public class NombitsFrame extends JFrame {
         JPanel left = cardPanelBox(new BorderLayout(0, 12));
         left.add(lbl("Menu Items", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
 
-        JPanel grid = new JPanel(new GridLayout(2, 2, 16, 16));
-        grid.setOpaque(false);
-        addBurgerBtn = flatBtn("+ Add");
-        addIcedTeaBtn = flatBtn("+ Add");
-        addFriesBtn = flatBtn("+ Add");
-
-        grid.add(itemCard("Burger", "$10.00", addBurgerBtn));
-        grid.add(itemCard("Iced Tea", "$5.00", addIcedTeaBtn));
-        grid.add(itemCard("Fries", "$3.00", addFriesBtn));
-        grid.add(new JLabel());
-        left.add(grid, BorderLayout.CENTER);
+        menuGridPanel = new JPanel(new GridLayout(0, 2, 16, 16));
+        menuGridPanel.setOpaque(false);
+        JScrollPane menuScroll = new JScrollPane(menuGridPanel);
+        menuScroll.setBorder(null);
+        menuScroll.getViewport().setBackground(BG_CARD);
+        left.add(menuScroll, BorderLayout.CENTER);
 
         JPanel rightOrder = cardPanelBox(new BorderLayout(0, 12));
         rightOrder.add(lbl("Current Order", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
 
-        currentOrderArea = textArea("1. Burger          $ 10.00\n2. Chicken         $ 15.00");
-        totalAmountLabel = lbl("$25.00", FONT_BODY, TEXT_PRIMARY);
+        currentOrderArea = textArea("");
+        totalAmountLabel = lbl("$0.00", FONT_BODY, TEXT_PRIMARY);
 
         JPanel totalRow = new JPanel(new BorderLayout());
         totalRow.setOpaque(false);
@@ -172,7 +214,7 @@ public class NombitsFrame extends JFrame {
         mid.add(sep, BorderLayout.CENTER);
         mid.add(totalRow, BorderLayout.SOUTH);
 
-        undoLastChangeBtn = flatBtn("Undo Last Change (STACK)");
+        undoLastChangeBtn = flatBtn("Undo Last Change");
         placeOrderBtn = boxBtn("Place Order");
         placeOrderBtn.setHorizontalAlignment(SwingConstants.CENTER);
 
@@ -194,15 +236,42 @@ public class NombitsFrame extends JFrame {
         return outer;
     }
 
+    public void setMenuItems(List<MenuItem> items, Consumer<MenuItem> onAddClick) {
+        menuGridPanel.removeAll();
+        for (MenuItem item : items) {
+            JButton addBtn = flatBtn("+ Add");
+            addBtn.addActionListener(e -> onAddClick.accept(item));
+            menuGridPanel.add(itemCard(
+                    item.getName(),
+                    "$" + String.format("%.2f", item.getPrice()),
+                    addBtn));
+        }
+        menuGridPanel.revalidate();
+        menuGridPanel.repaint();
+    }
+
     private JPanel itemCard(String name, String price, JButton btn) {
         JPanel p = new JPanel(new BorderLayout(10, 0));
         p.setOpaque(false);
 
-        JPanel img = new JPanel(new GridBagLayout());
+        JPanel img = new JPanel(new BorderLayout());
         img.setBackground(BG_IMG);
         img.setPreferredSize(new Dimension(78, 82));
-        JLabel l = lbl("Image", FONT_SMALL, Color.WHITE);
-        img.add(l);
+        img.setMaximumSize(new Dimension(78, 82));
+
+        Image loaded = loadMenuImage(name);
+        if (loaded != null && loaded.getWidth(null) > 0) {
+            Image scaled = loaded.getScaledInstance(78, 82, Image.SCALE_SMOOTH);
+            JLabel pic = new JLabel(new ImageIcon(scaled));
+            pic.setPreferredSize(new Dimension(78, 82));
+            img.add(pic, BorderLayout.CENTER);
+        } else {
+            img.add(lbl("Image", FONT_SMALL, Color.WHITE), BorderLayout.CENTER);
+        }
+
+        JPanel imgWrapper = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        imgWrapper.setOpaque(false);
+        imgWrapper.add(img);
 
         JPanel info = new JPanel(new GridLayout(3, 1, 0, 2));
         info.setOpaque(false);
@@ -211,34 +280,71 @@ public class NombitsFrame extends JFrame {
         info.add(lbl(price, FONT_SMALL, TEXT_MUTED));
         info.add(btn);
 
-        p.add(img, BorderLayout.WEST);
+        p.add(imgWrapper, BorderLayout.WEST);
         p.add(info, BorderLayout.CENTER);
         return p;
+    }
+
+    private Image loadMenuImage(String itemName) {
+        String compact = itemName.toLowerCase().trim().replaceAll("[^a-z0-9]+", "");
+        String underscored = itemName.toLowerCase().trim().replaceAll("[^a-z0-9]+", "_");
+        String[] bases;
+        if ("ricebowl".equals(compact)) {
+            bases = new String[] { "rice", compact, underscored };
+        } else if (compact.equals(underscored)) {
+            bases = new String[] { compact };
+        } else {
+            bases = new String[] { compact, underscored };
+        }
+        String[] extensions = { ".jpg", ".jpeg", ".png" };
+
+        for (String base : bases) {
+            for (String ext : extensions) {
+                String fileName = base + ext;
+                URL url = getClass().getResource("/" + fileName);
+                if (url != null) {
+                    return new ImageIcon(url).getImage();
+                }
+
+                String[] candidates = {
+                        "Permutation/resources/" + fileName,
+                        "Permutation/src/resources/" + fileName,
+                        "src/resources/" + fileName,
+                        "resources/" + fileName,
+                        fileName
+                };
+                for (String path : candidates) {
+                    File f = new File(path);
+                    if (f.exists() && f.isFile()) {
+                        return new ImageIcon(f.getAbsolutePath()).getImage();
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private JPanel cashierView() {
         JPanel outer = outerBox();
 
         JPanel top = cardPanelBox(new BorderLayout());
-        searchOrderIdField = new JTextField("Search Order ID (Linear Search)", 20);
+        searchOrderIdField = new JTextField("Search Order ID", 20);
         styleUnderline(searchOrderIdField);
-        logoutBtn = flatBtn("Log Out");
-        logoutBtn.addActionListener(e -> showScreen("LOGIN"));
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 18, 0));
         right.setOpaque(false);
         right.add(searchOrderIdField);
-        right.add(logoutBtn);
 
         top.add(lbl("Cashier Dashboard", FONT_TITLE, TEXT_PRIMARY), BorderLayout.WEST);
         top.add(right, BorderLayout.EAST);
 
         JPanel card = cardPanelBox(new BorderLayout(0, 12));
-        card.add(lbl("Incoming Orders (Queue/FIFO)", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
+        card.add(lbl("Incoming Orders", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
 
-        String[] cols = { "Order ID", "Customer name", "Items", "Total", "Status" };
-        Object[][] rows = { { "#101", "Raymark Pandita", "Burger, Fries", "$15.00", "Pending" } };
+        String[] cols = { "Order ID", "Customer Name", "Items", "Total", "Status" };
+        Object[][] rows = {};
         ordersTableModel = new DefaultTableModel(rows, cols) {
+            @Override
             public boolean isCellEditable(int r, int c) {
                 return false;
             }
@@ -259,8 +365,8 @@ public class NombitsFrame extends JFrame {
         sp.getViewport().setBackground(BG_CARD);
         card.add(sp, BorderLayout.CENTER);
 
-        selectedOrderLabel = lbl("Selected: #104", FONT_BODY, TEXT_PRIMARY);
-        processPaymentBtn = boxBtn("Action:  Process Payment & Send to Kitchen Queue");
+        selectedOrderLabel = lbl("Selected: None", FONT_BODY, TEXT_PRIMARY);
+        processPaymentBtn = boxBtn("Process Payment & Send to Kitchen");
 
         JPanel foot = new JPanel(new GridLayout(2, 1, 0, 8));
         foot.setOpaque(false);
@@ -276,19 +382,20 @@ public class NombitsFrame extends JFrame {
     private JPanel kitchenView() {
         JPanel outer = outerBox();
 
+        queueLabel = lbl("Queue: FIFO", FONT_SECTION, TEXT_PRIMARY);
         JPanel top = cardPanelBox(new BorderLayout());
         top.add(lbl("Kitchen Staff Display", FONT_TITLE, TEXT_PRIMARY), BorderLayout.WEST);
-        top.add(lbl("Queue Mode: FIFO (FIRST IN)", FONT_SECTION, TEXT_PRIMARY), BorderLayout.EAST);
+        top.add(queueLabel, BorderLayout.EAST);
 
-        nextUpOrderLabel = lbl("Order #104", FONT_BODY, TEXT_PRIMARY);
-        nextUpItemsArea = textArea("    -2x Burger\n    -1x Fries");
-        nextUpStatusLabel = lbl("Status: Waiting", FONT_BODY, TEXT_MUTED);
-        startPreparingBtn = boxBtn("[START PREPARING]");
+        nextUpOrderLabel = lbl("Order None", FONT_BODY, TEXT_PRIMARY);
+        nextUpItemsArea = textArea("");
+        nextUpStatusLabel = lbl("Status: Idle", FONT_BODY, TEXT_MUTED);
+        startPreparingBtn = boxBtn("Start Preparing");
 
-        preparingOrderLabel = lbl("Order #103", FONT_BODY, TEXT_PRIMARY);
-        preparingItemsArea = textArea("    -1X Iced Tea");
-        preparingStatusLabel = lbl("Status: Preparing in Progress", FONT_BODY, TEXT_MUTED);
-        markAsReadyBtn = boxBtn("[MARK AS READY]");
+        preparingOrderLabel = lbl("Order None", FONT_BODY, TEXT_PRIMARY);
+        preparingItemsArea = textArea("");
+        preparingStatusLabel = lbl("Status: Idle", FONT_BODY, TEXT_MUTED);
+        markAsReadyBtn = boxBtn("Mark as Ready");
 
         JPanel cols = new JPanel(new GridLayout(1, 2, 18, 0));
         cols.setOpaque(false);
@@ -341,18 +448,30 @@ public class NombitsFrame extends JFrame {
         if (url != null) {
             raw = new ImageIcon(url).getImage();
         } else {
-            java.io.File localFile = new java.io.File("src/resources/image.png");
-            if (localFile.exists()) {
-                raw = new ImageIcon(localFile.getPath()).getImage();
+            String[] candidates = {
+                    "Permutation/resources/image.png",
+                    "Permutation/src/resources/image.png",
+                    "src/resources/image.png",
+                    "resources/image.png",
+                    "image.png"
+            };
+            for (String path : candidates) {
+                File f = new File(path);
+                if (f.exists() && f.isFile()) {
+                    raw = new ImageIcon(f.getAbsolutePath()).getImage();
+                    break;
+                }
             }
         }
 
-        if (raw != null) {
+        if (raw != null && raw.getWidth(null) > 0) {
             Image scaled = raw.getScaledInstance(size, size, Image.SCALE_SMOOTH);
             JLabel iconLbl = new JLabel(new ImageIcon(scaled));
             iconLbl.setBorder(new LineBorder(BORDER_SUBTLE, 1));
             return iconLbl;
         }
+
+        System.err.println("Logo not found. Working dir: " + new File(".").getAbsolutePath());
         return lbl(fallbackText, FONT_TITLE, TEXT_PRIMARY);
     }
 
@@ -392,10 +511,12 @@ public class NombitsFrame extends JFrame {
         b.setMargin(new Insets(0, 0, 0, 0));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.addMouseListener(new MouseAdapter() {
+            @Override
             public void mouseEntered(MouseEvent e) {
                 b.setForeground(TEXT_MUTED);
             }
 
+            @Override
             public void mouseExited(MouseEvent e) {
                 b.setForeground(TEXT_PRIMARY);
             }
@@ -412,10 +533,12 @@ public class NombitsFrame extends JFrame {
         b.setBorder(new CompoundBorder(new LineBorder(BORDER_SUBTLE, 1), new EmptyBorder(6, 12, 6, 12)));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.addMouseListener(new MouseAdapter() {
+            @Override
             public void mouseEntered(MouseEvent e) {
                 b.setBackground(BG_HOVER);
             }
 
+            @Override
             public void mouseExited(MouseEvent e) {
                 b.setBackground(BG_WINDOW);
             }
@@ -441,18 +564,6 @@ public class NombitsFrame extends JFrame {
 
     public JButton getSortPriceBtn() {
         return sortPriceBtn;
-    }
-
-    public JButton getAddBurgerBtn() {
-        return addBurgerBtn;
-    }
-
-    public JButton getAddIcedTeaBtn() {
-        return addIcedTeaBtn;
-    }
-
-    public JButton getAddFriesBtn() {
-        return addFriesBtn;
     }
 
     public JTextArea getCurrentOrderArea() {
@@ -527,7 +638,7 @@ public class NombitsFrame extends JFrame {
         return markAsReadyBtn;
     }
 
-    public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new NombitsFrame().setVisible(true));
+    public JLabel getQueueLabel() {
+        return queueLabel;
     }
 }
