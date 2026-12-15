@@ -15,24 +15,29 @@ public class OrderModel {
     public Order preparingOrder;
     public double total = 0.0;
     private int nextOrderNumber = 101;
+    public long lastBubbleSortNanos = 0; // execution time of the last bubble sort
 
     public OrderModel() {
-        addMenuItem("Burger", 10.00);
-        addMenuItem("Chicken", 8.50);
-        addMenuItem("Fries", 3.00);
-        addMenuItem("Iced Tea", 5.00);
-        addMenuItem("Rice Bowl", 6.50);
+        Object[][] items = {
+                { "Burger", 10.00 }, { "Chicken", 8.50 }, { "Fries", 3.00 }, { "Iced Tea", 5.00 },
+                { "Rice Bowl", 6.50 }, { "Spaghetti", 7.50 }, { "Pizza Slice", 4.50 }, { "Hotdog", 3.50 },
+                { "Chicken Sandwich", 9.00 }, { "Onion Rings", 4.00 }, { "Nachos", 6.00 }, { "Salad", 5.50 },
+                { "Milkshake", 6.00 }, { "Soda", 2.50 }, { "Ice Cream", 3.50 },
+                { "Chicken Wings", 9.50 }, { "Fish and Chips", 10.50 }, { "Tacos", 7.00 },
+                { "Garlic Bread", 3.50 }, { "Pancit", 5.50 }, { "Lumpia", 4.00 },
+                { "Fried Rice", 6.00 }, { "Coffee", 3.00 }, { "Lemonade", 3.50 },
+                { "Orange Juice", 4.00 }, { "Brownie", 4.00 }, { "Halo-Halo", 5.50 }
+        };
+        for (Object[] i : items) {
+            addMenuItem((String) i[0], (double) i[1]);
+        }
     }
 
     public boolean addMenuItem(String name, double price) {
-        if (name == null) {
+        if (name == null || name.isBlank() || Double.isNaN(price) || Double.isInfinite(price) || price <= 0) {
             return false;
         }
-        String trimmed = name.trim();
-        if (trimmed.isEmpty() || Double.isNaN(price) || Double.isInfinite(price) || price <= 0) {
-            return false;
-        }
-        menuItems.add(new MenuItem(trimmed, price));
+        menuItems.add(new MenuItem(name.trim(), price));
         return true;
     }
 
@@ -49,62 +54,62 @@ public class OrderModel {
         if (undoStack.isEmpty() || currentOrder.isEmpty()) {
             return false;
         }
-        MenuItem lastAdded = undoStack.pop();
-        total = Math.max(0.0, total - lastAdded.getPrice());
-        for (int i = currentOrder.size() - 1; i >= 0; i--) {
-            if (currentOrder.get(i) == lastAdded) {
-                currentOrder.remove(i);
-                return true;
-            }
-        }
-        currentOrder.remove(currentOrder.size() - 1);
+        MenuItem last = undoStack.pop();
+        total = Math.max(0.0, total - last.getPrice());
+        int idx = currentOrder.lastIndexOf(last);
+        currentOrder.remove(idx >= 0 ? idx : currentOrder.size() - 1);
         return true;
     }
 
-    public void bubbleSortByPrice(boolean ascending) {
+    // Sorts the current order by price and returns how long it took (in
+    // nanoseconds)
+    public long bubbleSortByPrice(boolean ascending) {
+        long start = System.nanoTime();
         int n = currentOrder.size();
         for (int i = 0; i < n - 1; i++) {
             for (int j = 0; j < n - i - 1; j++) {
-                double p1 = currentOrder.get(j).getPrice();
-                double p2 = currentOrder.get(j + 1).getPrice();
-                boolean swap = ascending ? (p1 > p2) : (p1 < p2);
-                if (swap) {
-                    MenuItem temp = currentOrder.get(j);
-                    currentOrder.set(j, currentOrder.get(j + 1));
-                    currentOrder.set(j + 1, temp);
+                double p1 = currentOrder.get(j).getPrice(), p2 = currentOrder.get(j + 1).getPrice();
+                if (ascending ? p1 > p2 : p1 < p2) {
+                    swap(j, j + 1);
                 }
             }
         }
+        lastBubbleSortNanos = System.nanoTime() - start;
+        return lastBubbleSortNanos;
     }
 
     public void selectionSortByName(boolean ascending) {
         int n = currentOrder.size();
         for (int i = 0; i < n - 1; i++) {
-            int targetIdx = i;
+            int target = i;
             for (int j = i + 1; j < n; j++) {
-                int cmp = currentOrder.get(j).getName().compareToIgnoreCase(currentOrder.get(targetIdx).getName());
-                boolean pick = ascending ? (cmp < 0) : (cmp > 0);
-                if (pick) {
-                    targetIdx = j;
+                int cmp = currentOrder.get(j).getName().compareToIgnoreCase(currentOrder.get(target).getName());
+                if (ascending ? cmp < 0 : cmp > 0) {
+                    target = j;
                 }
             }
-            if (targetIdx != i) {
-                MenuItem temp = currentOrder.get(i);
-                currentOrder.set(i, currentOrder.get(targetIdx));
-                currentOrder.set(targetIdx, temp);
+            if (target != i) {
+                swap(i, target);
             }
         }
     }
 
+    private void swap(int a, int b) {
+        MenuItem temp = currentOrder.get(a);
+        currentOrder.set(a, currentOrder.get(b));
+        currentOrder.set(b, temp);
+    }
+
+    // Linear Search: checks every menu item one by one, from index 0 to the end
     public List<MenuItem> searchMenu(String query) {
         String needle = (query == null) ? "" : query.trim().toLowerCase();
         if (needle.isEmpty() || "search menu".equals(needle)) {
             return new ArrayList<>(menuItems);
         }
         List<MenuItem> matches = new ArrayList<>();
-        for (MenuItem item : menuItems) {
-            if (item.getName().toLowerCase().contains(needle)) {
-                matches.add(item);
+        for (int i = 0; i < menuItems.size(); i++) {
+            if (menuItems.get(i).getName().toLowerCase().contains(needle)) {
+                matches.add(menuItems.get(i));
             }
         }
         return matches;
@@ -114,11 +119,8 @@ public class OrderModel {
         if (currentOrder.isEmpty()) {
             return null;
         }
-        String cleanName = (customerName == null || customerName.isBlank())
-                ? "Walk-in Customer"
-                : customerName.trim();
-        String orderId = "#" + (nextOrderNumber++);
-        Order newOrder = new Order(orderId, cleanName, currentOrder, total);
+        String name = (customerName == null || customerName.isBlank()) ? "Walk-in Customer" : customerName.trim();
+        Order newOrder = new Order("#" + (nextOrderNumber++), name, currentOrder, total);
         cashierQueue.offer(newOrder);
         currentOrder.clear();
         undoStack.clear();
@@ -126,6 +128,8 @@ public class OrderModel {
         return newOrder;
     }
 
+    // Linear Search: cashier queue, then kitchen queue, then the order being
+    // prepared
     public Order linearSearchOrderById(String rawId) {
         if (rawId == null) {
             return null;
@@ -137,18 +141,15 @@ public class OrderModel {
         if (!target.startsWith("#")) {
             target = "#" + target;
         }
-        for (Order order : cashierQueue) {
-            if (order.getOrderId().equalsIgnoreCase(target)) {
-                return order;
-            }
+        List<Order> all = new ArrayList<>(cashierQueue);
+        all.addAll(kitchenQueue);
+        if (preparingOrder != null) {
+            all.add(preparingOrder);
         }
-        for (Order order : kitchenQueue) {
-            if (order.getOrderId().equalsIgnoreCase(target)) {
-                return order;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getOrderId().equalsIgnoreCase(target)) {
+                return all.get(i);
             }
-        }
-        if (preparingOrder != null && preparingOrder.getOrderId().equalsIgnoreCase(target)) {
-            return preparingOrder;
         }
         return null;
     }
@@ -160,7 +161,6 @@ public class OrderModel {
         Order target = (selectedOrder != null && cashierQueue.contains(selectedOrder))
                 ? selectedOrder
                 : cashierQueue.peek();
-
         cashierQueue.remove(target);
         target.setStatus("Waiting");
         kitchenQueue.offer(target);
@@ -180,9 +180,9 @@ public class OrderModel {
         if (preparingOrder == null) {
             return null;
         }
-        Order completed = preparingOrder;
-        completed.setStatus("Ready");
+        Order done = preparingOrder;
+        done.setStatus("Ready");
         preparingOrder = null;
-        return completed;
+        return done;
     }
 }

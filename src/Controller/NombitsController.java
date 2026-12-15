@@ -124,7 +124,7 @@ public class NombitsController {
                     options[0]);
 
             if (choice == 0) {
-                model.bubbleSortByPrice(priceAscending);
+                view.setSortTime(model.bubbleSortByPrice(priceAscending));
                 priceAscending = !priceAscending;
             } else if (choice == 1) {
                 model.selectionSortByName(nameAscending);

@@ -4,10 +4,16 @@ import Model.MenuItem;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.DefaultTableModel;
@@ -31,11 +37,12 @@ public class NombitsFrame extends JFrame {
     private static final Font FONT_BODY = new Font("SansSerif", Font.PLAIN, 13);
     private static final Font FONT_SMALL = new Font("SansSerif", Font.PLAIN, 12);
 
+    private static final int IMG_W = 96, IMG_H = 100;
+
     private final CardLayout cards = new CardLayout();
     private final JPanel cardPanel = new JPanel(cards);
     private final JPanel navBar = new JPanel(new BorderLayout(12, 0));
     private final JPanel navTabsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-    private final JPanel navRightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
 
     private JTextField usernameField, searchMenuField, searchOrderIdField;
     private JPasswordField passwordField;
@@ -45,6 +52,7 @@ public class NombitsFrame extends JFrame {
     private JTextArea currentOrderArea, nextUpItemsArea, preparingItemsArea;
     private JLabel totalAmountLabel, selectedOrderLabel, nextUpOrderLabel, nextUpStatusLabel, preparingOrderLabel,
             preparingStatusLabel, queueLabel, loginStatusLabel;
+    private JLabel sortTimeLabel;
     private JTable incomingOrdersTable;
     private DefaultTableModel ordersTableModel;
 
@@ -59,17 +67,17 @@ public class NombitsFrame extends JFrame {
         root.setBackground(BG_WINDOW);
         root.setBorder(new EmptyBorder(14, 14, 14, 14));
 
-        navBar.setBackground(BG_WINDOW);
-        navTabsPanel.setBackground(BG_WINDOW);
-        navRightPanel.setBackground(BG_WINDOW);
-        navRightPanel.setBorder(new EmptyBorder(0, 0, 0, 4));
-
+        JPanel navRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        navRight.setBackground(BG_WINDOW);
+        navRight.setBorder(new EmptyBorder(0, 0, 0, 4));
         logoutBtn = boxBtn("Log Out");
         logoutBtn.addActionListener(e -> logout());
-        navRightPanel.add(logoutBtn);
+        navRight.add(logoutBtn);
 
+        navBar.setBackground(BG_WINDOW);
+        navTabsPanel.setBackground(BG_WINDOW);
         navBar.add(navTabsPanel, BorderLayout.WEST);
-        navBar.add(navRightPanel, BorderLayout.EAST);
+        navBar.add(navRight, BorderLayout.EAST);
 
         addNav("1. Menu & Order", "MENU");
         addNav("2. Cashier Dashboard", "CASHIER");
@@ -83,7 +91,6 @@ public class NombitsFrame extends JFrame {
         root.add(navBar, BorderLayout.NORTH);
         root.add(cardPanel, BorderLayout.CENTER);
         add(root);
-
         showScreen("LOGIN");
     }
 
@@ -99,16 +106,14 @@ public class NombitsFrame extends JFrame {
     }
 
     private void attemptLogin() {
-        String user = usernameField.getText().trim();
-        String pass = new String(passwordField.getPassword());
-
-        if (VALID_USER.equals(user) && VALID_PASS.equals(pass)) {
+        boolean ok = VALID_USER.equals(usernameField.getText().trim())
+                && VALID_PASS.equals(new String(passwordField.getPassword()));
+        passwordField.setText("");
+        if (ok) {
             loginStatusLabel.setText(" ");
-            passwordField.setText("");
             showScreen("MENU");
         } else {
             loginStatusLabel.setText("Invalid username or password.");
-            passwordField.setText("");
             passwordField.requestFocusInWindow();
         }
     }
@@ -120,30 +125,24 @@ public class NombitsFrame extends JFrame {
         showScreen("LOGIN");
     }
 
+    // ---------- Screens ----------
+
     private JPanel loginView() {
         JPanel outer = new JPanel(new GridBagLayout());
         outer.setBackground(BG_OUTER);
 
         JPanel box = cardPanelBox(new BorderLayout(0, 12));
         box.setPreferredSize(new Dimension(340, 275));
-        box.setBorder(new CompoundBorder(
-                new LineBorder(BORDER_SUBTLE, 1),
-                new EmptyBorder(20, 22, 20, 22)));
+        box.setBorder(new CompoundBorder(new LineBorder(BORDER_SUBTLE, 1), new EmptyBorder(20, 22, 20, 22)));
 
-        JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        header.setOpaque(false);
-        header.add(logoLabel("N", 28));
-        header.add(lbl("Nombits Login", FONT_TITLE, TEXT_PRIMARY));
-
-        JPanel fields = new JPanel(new GridLayout(5, 1, 0, 5));
-        fields.setOpaque(false);
         usernameField = new JTextField();
         passwordField = new JPasswordField();
         styleUnderline(usernameField);
         styleUnderline(passwordField);
-
         loginStatusLabel = lbl(" ", FONT_SMALL, TEXT_MUTED);
 
+        JPanel fields = new JPanel(new GridLayout(5, 1, 0, 5));
+        fields.setOpaque(false);
         fields.add(lbl("Username", FONT_SMALL, TEXT_MUTED));
         fields.add(usernameField);
         fields.add(lbl("Password", FONT_SMALL, TEXT_MUTED));
@@ -155,49 +154,36 @@ public class NombitsFrame extends JFrame {
         loginButton.addActionListener(e -> attemptLogin());
         passwordField.addActionListener(e -> attemptLogin());
 
-        box.add(header, BorderLayout.NORTH);
+        box.add(brand("Nombits Login", 28), BorderLayout.NORTH);
         box.add(fields, BorderLayout.CENTER);
         box.add(loginButton, BorderLayout.SOUTH);
-
         outer.add(box);
         return outer;
     }
 
     private JPanel menuView() {
-        JPanel outer = outerBox();
-
-        JPanel top = cardPanelBox(new BorderLayout());
-        JPanel brand = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        brand.setOpaque(false);
-        brand.add(logoLabel("N", 24));
-        brand.add(lbl("Nombits", FONT_TITLE, TEXT_PRIMARY));
-
         searchMenuField = new JTextField("Search Menu", 15);
         styleUnderline(searchMenuField);
         sortPriceBtn = flatBtn("Sort Price");
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 18, 0));
-        right.setOpaque(false);
-        right.add(searchMenuField);
-        right.add(sortPriceBtn);
+        JPanel searchSort = flow(FlowLayout.RIGHT, 18, searchMenuField, sortPriceBtn);
+        JPanel top = cardPanelBox(new BorderLayout());
+        top.add(brand("Nombits", 24), BorderLayout.WEST);
+        top.add(searchSort, BorderLayout.EAST);
 
-        top.add(brand, BorderLayout.WEST);
-        top.add(right, BorderLayout.EAST);
+        // left: menu grid (scrollable)
+        menuGridPanel = new JPanel(new GridLayout(0, 2, 16, 16));
+        menuGridPanel.setOpaque(false);
+        JScrollPane menuScroll = scroll(menuGridPanel);
 
         JPanel left = cardPanelBox(new BorderLayout(0, 12));
         left.add(lbl("Menu Items", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
-
-        menuGridPanel = new JPanel(new GridLayout(0, 2, 16, 16));
-        menuGridPanel.setOpaque(false);
-        JScrollPane menuScroll = new JScrollPane(menuGridPanel);
-        menuScroll.setBorder(null);
-        menuScroll.getViewport().setBackground(BG_CARD);
         left.add(menuScroll, BorderLayout.CENTER);
 
-        JPanel rightOrder = cardPanelBox(new BorderLayout(0, 12));
-        rightOrder.add(lbl("Current Order", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
-
+        // right: current order (scrollable) + pinned total/buttons
         currentOrderArea = textArea("");
+        currentOrderArea.setLineWrap(true);
+        currentOrderArea.setWrapStyleWord(true);
         totalAmountLabel = lbl("$0.00", FONT_BODY, TEXT_PRIMARY);
 
         JPanel totalRow = new JPanel(new BorderLayout());
@@ -208,11 +194,17 @@ public class NombitsFrame extends JFrame {
         JSeparator sep = new JSeparator();
         sep.setForeground(BORDER_SUBTLE);
 
+        JPanel totalSection = new JPanel(new BorderLayout(0, 8));
+        totalSection.setOpaque(false);
+        sortTimeLabel = lbl("Bubble sort time: -", FONT_SMALL, TEXT_MUTED);
+        totalSection.add(sep, BorderLayout.NORTH);
+        totalSection.add(totalRow, BorderLayout.CENTER);
+        totalSection.add(sortTimeLabel, BorderLayout.SOUTH);
+
         JPanel mid = new JPanel(new BorderLayout(0, 8));
         mid.setOpaque(false);
-        mid.add(currentOrderArea, BorderLayout.NORTH);
-        mid.add(sep, BorderLayout.CENTER);
-        mid.add(totalRow, BorderLayout.SOUTH);
+        mid.add(scroll(currentOrderArea), BorderLayout.CENTER);
+        mid.add(totalSection, BorderLayout.SOUTH);
 
         undoLastChangeBtn = flatBtn("Undo Last Change");
         placeOrderBtn = boxBtn("Place Order");
@@ -223,6 +215,8 @@ public class NombitsFrame extends JFrame {
         bottom.add(undoLastChangeBtn, BorderLayout.NORTH);
         bottom.add(placeOrderBtn, BorderLayout.SOUTH);
 
+        JPanel rightOrder = cardPanelBox(new BorderLayout(0, 12));
+        rightOrder.add(lbl("Current Order", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
         rightOrder.add(mid, BorderLayout.CENTER);
         rightOrder.add(bottom, BorderLayout.SOUTH);
 
@@ -231,125 +225,24 @@ public class NombitsFrame extends JFrame {
         body.add(left);
         body.add(rightOrder);
 
-        outer.add(top, BorderLayout.NORTH);
-        outer.add(body, BorderLayout.CENTER);
-        return outer;
-    }
-
-    public void setMenuItems(List<MenuItem> items, Consumer<MenuItem> onAddClick) {
-        menuGridPanel.removeAll();
-        for (MenuItem item : items) {
-            JButton addBtn = flatBtn("+ Add");
-            addBtn.addActionListener(e -> onAddClick.accept(item));
-            menuGridPanel.add(itemCard(
-                    item.getName(),
-                    "$" + String.format("%.2f", item.getPrice()),
-                    addBtn));
-        }
-        menuGridPanel.revalidate();
-        menuGridPanel.repaint();
-    }
-
-    private JPanel itemCard(String name, String price, JButton btn) {
-        JPanel p = new JPanel(new BorderLayout(10, 0));
-        p.setOpaque(false);
-
-        JPanel img = new JPanel(new BorderLayout());
-        img.setBackground(BG_IMG);
-        img.setPreferredSize(new Dimension(78, 82));
-        img.setMaximumSize(new Dimension(78, 82));
-
-        Image loaded = loadMenuImage(name);
-        if (loaded != null && loaded.getWidth(null) > 0) {
-            Image scaled = loaded.getScaledInstance(78, 82, Image.SCALE_SMOOTH);
-            JLabel pic = new JLabel(new ImageIcon(scaled));
-            pic.setPreferredSize(new Dimension(78, 82));
-            img.add(pic, BorderLayout.CENTER);
-        } else {
-            img.add(lbl("Image", FONT_SMALL, Color.WHITE), BorderLayout.CENTER);
-        }
-
-        JPanel imgWrapper = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        imgWrapper.setOpaque(false);
-        imgWrapper.add(img);
-
-        JPanel info = new JPanel(new GridLayout(3, 1, 0, 2));
-        info.setOpaque(false);
-        info.setBorder(new EmptyBorder(4, 0, 0, 0));
-        info.add(lbl(name, FONT_BODY, TEXT_PRIMARY));
-        info.add(lbl(price, FONT_SMALL, TEXT_MUTED));
-        info.add(btn);
-
-        p.add(imgWrapper, BorderLayout.WEST);
-        p.add(info, BorderLayout.CENTER);
-        return p;
-    }
-
-    private Image loadMenuImage(String itemName) {
-        String compact = itemName.toLowerCase().trim().replaceAll("[^a-z0-9]+", "");
-        String underscored = itemName.toLowerCase().trim().replaceAll("[^a-z0-9]+", "_");
-        String[] bases;
-        if ("ricebowl".equals(compact)) {
-            bases = new String[] { "rice", compact, underscored };
-        } else if (compact.equals(underscored)) {
-            bases = new String[] { compact };
-        } else {
-            bases = new String[] { compact, underscored };
-        }
-        String[] extensions = { ".jpg", ".jpeg", ".png" };
-
-        for (String base : bases) {
-            for (String ext : extensions) {
-                String fileName = base + ext;
-                URL url = getClass().getResource("/" + fileName);
-                if (url != null) {
-                    return new ImageIcon(url).getImage();
-                }
-
-                String[] candidates = {
-                        "Permutation/resources/" + fileName,
-                        "Permutation/src/resources/" + fileName,
-                        "src/resources/" + fileName,
-                        "resources/" + fileName,
-                        fileName
-                };
-                for (String path : candidates) {
-                    File f = new File(path);
-                    if (f.exists() && f.isFile()) {
-                        return new ImageIcon(f.getAbsolutePath()).getImage();
-                    }
-                }
-            }
-        }
-        return null;
+        return screen(top, body);
     }
 
     private JPanel cashierView() {
-        JPanel outer = outerBox();
-
-        JPanel top = cardPanelBox(new BorderLayout());
         searchOrderIdField = new JTextField("Search Order ID", 20);
         styleUnderline(searchOrderIdField);
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 18, 0));
-        right.setOpaque(false);
-        right.add(searchOrderIdField);
-
+        JPanel top = cardPanelBox(new BorderLayout());
         top.add(lbl("Cashier Dashboard", FONT_TITLE, TEXT_PRIMARY), BorderLayout.WEST);
-        top.add(right, BorderLayout.EAST);
+        top.add(flow(FlowLayout.RIGHT, 18, searchOrderIdField), BorderLayout.EAST);
 
-        JPanel card = cardPanelBox(new BorderLayout(0, 12));
-        card.add(lbl("Incoming Orders", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
-
-        String[] cols = { "Order ID", "Customer Name", "Items", "Total", "Status" };
-        Object[][] rows = {};
-        ordersTableModel = new DefaultTableModel(rows, cols) {
+        ordersTableModel = new DefaultTableModel(new Object[][] {},
+                new String[] { "Order ID", "Customer Name", "Items", "Total", "Status" }) {
             @Override
             public boolean isCellEditable(int r, int c) {
                 return false;
             }
         };
-
         incomingOrdersTable = new JTable(ordersTableModel);
         incomingOrdersTable.setRowHeight(30);
         incomingOrdersTable.setBackground(BG_CARD);
@@ -360,28 +253,22 @@ public class NombitsFrame extends JFrame {
         incomingOrdersTable.getTableHeader().setBackground(BG_CARD);
         incomingOrdersTable.getTableHeader().setForeground(TEXT_MUTED);
 
-        JScrollPane sp = new JScrollPane(incomingOrdersTable);
-        sp.setBorder(null);
-        sp.getViewport().setBackground(BG_CARD);
-        card.add(sp, BorderLayout.CENTER);
-
         selectedOrderLabel = lbl("Selected: None", FONT_BODY, TEXT_PRIMARY);
         processPaymentBtn = boxBtn("Process Payment & Send to Kitchen");
-
         JPanel foot = new JPanel(new GridLayout(2, 1, 0, 8));
         foot.setOpaque(false);
         foot.add(selectedOrderLabel);
         foot.add(processPaymentBtn);
+
+        JPanel card = cardPanelBox(new BorderLayout(0, 12));
+        card.add(lbl("Incoming Orders", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
+        card.add(scroll(incomingOrdersTable), BorderLayout.CENTER);
         card.add(foot, BorderLayout.SOUTH);
 
-        outer.add(top, BorderLayout.NORTH);
-        outer.add(card, BorderLayout.CENTER);
-        return outer;
+        return screen(top, card);
     }
 
     private JPanel kitchenView() {
-        JPanel outer = outerBox();
-
         queueLabel = lbl("Queue: FIFO", FONT_SECTION, TEXT_PRIMARY);
         JPanel top = cardPanelBox(new BorderLayout());
         top.add(lbl("Kitchen Staff Display", FONT_TITLE, TEXT_PRIMARY), BorderLayout.WEST);
@@ -402,15 +289,10 @@ public class NombitsFrame extends JFrame {
         cols.add(kitchenCard("NEXT UP", nextUpOrderLabel, nextUpItemsArea, nextUpStatusLabel, startPreparingBtn));
         cols.add(kitchenCard("PREPARING", preparingOrderLabel, preparingItemsArea, preparingStatusLabel,
                 markAsReadyBtn));
-
-        outer.add(top, BorderLayout.NORTH);
-        outer.add(cols, BorderLayout.CENTER);
-        return outer;
+        return screen(top, cols);
     }
 
     private JPanel kitchenCard(String head, JLabel ord, JTextArea items, JLabel st, JButton act) {
-        JPanel p = cardPanelBox(new BorderLayout(0, 12));
-
         JPanel top = new JPanel(new GridLayout(3, 1, 0, 6));
         top.setOpaque(false);
         top.add(lbl(head, FONT_SECTION, TEXT_PRIMARY));
@@ -422,15 +304,156 @@ public class NombitsFrame extends JFrame {
         bot.add(st);
         bot.add(act);
 
+        JPanel p = cardPanelBox(new BorderLayout(0, 12));
         p.add(top, BorderLayout.NORTH);
         p.add(bot, BorderLayout.CENTER);
         return p;
     }
 
-    private JPanel outerBox() {
+    // ---------- Menu grid ----------
+
+    public void setMenuItems(List<MenuItem> items, Consumer<MenuItem> onAddClick) {
+        menuGridPanel.removeAll();
+        for (MenuItem item : items) {
+            JButton addBtn = flatBtn("+ Add");
+            addBtn.addActionListener(e -> onAddClick.accept(item));
+            menuGridPanel.add(itemCard(item.getName(), String.format("$%.2f", item.getPrice()), addBtn));
+        }
+        menuGridPanel.revalidate();
+        menuGridPanel.repaint();
+    }
+
+    private JPanel itemCard(String name, String price, JButton btn) {
+        JPanel img = new JPanel(new BorderLayout());
+        img.setBackground(BG_IMG);
+        img.setPreferredSize(new Dimension(IMG_W, IMG_H));
+
+        BufferedImage loaded = loadMenuImage(name);
+        if (loaded != null) {
+            img.add(new JLabel(new ImageIcon(scaleToFill(loaded, IMG_W, IMG_H))), BorderLayout.CENTER);
+        } else {
+            img.add(lbl("Image", FONT_SMALL, Color.WHITE), BorderLayout.CENTER);
+        }
+
+        JPanel info = new JPanel(new GridLayout(3, 1, 0, 2));
+        info.setOpaque(false);
+        info.setBorder(new EmptyBorder(4, 0, 0, 0));
+        info.add(lbl(name, FONT_BODY, TEXT_PRIMARY));
+        info.add(lbl(price, FONT_SMALL, TEXT_MUTED));
+        info.add(btn);
+
+        JPanel p = new JPanel(new BorderLayout(10, 0));
+        p.setOpaque(false);
+        p.add(flow(FlowLayout.LEFT, 0, img), BorderLayout.WEST);
+        p.add(info, BorderLayout.CENTER);
+        return p;
+    }
+
+    // ---------- Image loading ----------
+
+    private final Map<String, BufferedImage> imageCache = new HashMap<>();
+    private final List<File> imageDirs = findImageDirs();
+
+    // "resources" folders near the working directory (also checks up to 3 parent
+    // folders)
+    private static List<File> findImageDirs() {
+        List<File> dirs = new ArrayList<>();
+        File base = new File("").getAbsoluteFile();
+        for (int i = 0; i < 4 && base != null; i++, base = base.getParentFile()) {
+            for (String sub : new String[] { "resources", "src/resources", "Permutation/resources",
+                    "Permutation/src/resources", "" }) {
+                File d = new File(base, sub);
+                if (d.isDirectory()) {
+                    dirs.add(d);
+                }
+            }
+        }
+        return dirs;
+    }
+
+    // classpath first, then every resources folder found above
+    private BufferedImage loadImage(String fileName) {
+        if (imageCache.containsKey(fileName)) {
+            return imageCache.get(fileName);
+        }
+        BufferedImage img = null;
+        try {
+            URL url = getClass().getResource("/" + fileName);
+            if (url != null) {
+                img = ImageIO.read(url);
+            }
+            for (int i = 0; img == null && i < imageDirs.size(); i++) {
+                File f = new File(imageDirs.get(i), fileName);
+                if (f.isFile()) {
+                    img = ImageIO.read(f);
+                    if (img == null) {
+                        System.err.println("Cannot decode " + f.getAbsolutePath() + " (not a real JPG/PNG?)");
+                    }
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Failed to read " + fileName + ": " + e.getMessage());
+        }
+        imageCache.put(fileName, img);
+        return img;
+    }
+
+    private BufferedImage loadMenuImage(String itemName) {
+        String key = "menu:" + itemName;
+        if (imageCache.containsKey(key)) {
+            return imageCache.get(key);
+        }
+        String lower = itemName.toLowerCase().trim();
+        String compact = lower.replaceAll("[^a-z0-9]+", "");
+        String underscored = lower.replaceAll("[^a-z0-9]+", "_");
+        String[] bases = { "ricebowl".equals(compact) ? "rice" : compact, compact, underscored };
+        for (String base : bases) {
+            for (String ext : new String[] { ".jpg", ".jpeg", ".png" }) {
+                BufferedImage img = loadImage(base + ext);
+                if (img != null) {
+                    imageCache.put(key, img);
+                    return img;
+                }
+            }
+        }
+        System.err
+                .println("No picture for \"" + itemName + "\" (expected " + compact + ".jpg). Searched: " + imageDirs);
+        imageCache.put(key, null);
+        return null;
+    }
+
+    // scales and center-crops the picture so it fills w x h without stretching
+    private Image scaleToFill(BufferedImage src, int w, int h) {
+        double scale = Math.max((double) w / src.getWidth(), (double) h / src.getHeight());
+        int dw = (int) Math.ceil(src.getWidth() * scale), dh = (int) Math.ceil(src.getHeight() * scale);
+        BufferedImage cur = src;
+        while (cur.getWidth() / 2 >= dw && cur.getHeight() / 2 >= dh) { // halve big photos for a smooth result
+            BufferedImage half = new BufferedImage(cur.getWidth() / 2, cur.getHeight() / 2,
+                    BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g2 = half.createGraphics();
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g2.drawImage(cur, 0, 0, half.getWidth(), half.getHeight(), null);
+            g2.dispose();
+            cur = half;
+        }
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, w, h);
+        g.drawImage(cur, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
+        g.dispose();
+        return out;
+    }
+
+    // ---------- UI helpers ----------
+
+    private JPanel screen(JPanel top, JPanel body) {
         JPanel p = new JPanel(new BorderLayout(0, 12));
         p.setBackground(BG_OUTER);
         p.setBorder(new EmptyBorder(14, 14, 14, 14));
+        p.add(top, BorderLayout.NORTH);
+        p.add(body, BorderLayout.CENTER);
         return p;
     }
 
@@ -441,36 +464,36 @@ public class NombitsFrame extends JFrame {
         return p;
     }
 
-    private JLabel logoLabel(String fallbackText, int size) {
-        URL url = getClass().getResource("/image.png");
-        Image raw = null;
-
-        if (url != null) {
-            raw = new ImageIcon(url).getImage();
-        } else {
-            String[] candidates = {
-                    "Permutation/resources/image.png",
-                    "Permutation/src/resources/image.png",
-                    "src/resources/image.png",
-                    "resources/image.png",
-                    "image.png"
-            };
-            for (String path : candidates) {
-                File f = new File(path);
-                if (f.exists() && f.isFile()) {
-                    raw = new ImageIcon(f.getAbsolutePath()).getImage();
-                    break;
-                }
-            }
+    private JPanel flow(int align, int gap, Component... parts) {
+        JPanel p = new JPanel(new FlowLayout(align, gap, 0));
+        p.setOpaque(false);
+        for (Component c : parts) {
+            p.add(c);
         }
+        return p;
+    }
 
+    private JPanel brand(String title, int logoSize) {
+        return flow(FlowLayout.LEFT, 8, logoLabel("N", logoSize), lbl(title, FONT_TITLE, TEXT_PRIMARY));
+    }
+
+    private JScrollPane scroll(Component view) {
+        JScrollPane sp = new JScrollPane(view, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        sp.setBorder(null);
+        sp.setOpaque(false);
+        sp.getViewport().setBackground(BG_CARD);
+        sp.getVerticalScrollBar().setUnitIncrement(16);
+        return sp;
+    }
+
+    private JLabel logoLabel(String fallbackText, int size) {
+        Image raw = loadImage("image.png");
         if (raw != null && raw.getWidth(null) > 0) {
-            Image scaled = raw.getScaledInstance(size, size, Image.SCALE_SMOOTH);
-            JLabel iconLbl = new JLabel(new ImageIcon(scaled));
+            JLabel iconLbl = new JLabel(new ImageIcon(raw.getScaledInstance(size, size, Image.SCALE_SMOOTH)));
             iconLbl.setBorder(new LineBorder(BORDER_SUBTLE, 1));
             return iconLbl;
         }
-
         System.err.println("Logo not found. Working dir: " + new File(".").getAbsolutePath());
         return lbl(fallbackText, FONT_TITLE, TEXT_PRIMARY);
     }
@@ -479,9 +502,7 @@ public class NombitsFrame extends JFrame {
         field.setFont(FONT_BODY);
         field.setForeground(TEXT_PRIMARY);
         field.setBackground(BG_CARD);
-        field.setBorder(new CompoundBorder(
-                new MatteBorder(0, 0, 1, 0, BORDER_SUBTLE),
-                new EmptyBorder(4, 4, 4, 4)));
+        field.setBorder(new CompoundBorder(new MatteBorder(0, 0, 1, 0, BORDER_SUBTLE), new EmptyBorder(4, 4, 4, 4)));
     }
 
     private JLabel lbl(String txt, Font font, Color color) {
@@ -510,17 +531,7 @@ public class NombitsFrame extends JFrame {
         b.setHorizontalAlignment(SwingConstants.LEFT);
         b.setMargin(new Insets(0, 0, 0, 0));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseEntered(MouseEvent e) {
-                b.setForeground(TEXT_MUTED);
-            }
-
-            @Override
-            public void mouseExited(MouseEvent e) {
-                b.setForeground(TEXT_PRIMARY);
-            }
-        });
+        hover(b, false);
         return b;
     }
 
@@ -532,19 +543,37 @@ public class NombitsFrame extends JFrame {
         b.setFocusPainted(false);
         b.setBorder(new CompoundBorder(new LineBorder(BORDER_SUBTLE, 1), new EmptyBorder(6, 12, 6, 12)));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        hover(b, true);
+        return b;
+    }
+
+    // box buttons change background on hover, flat buttons change text color
+    private void hover(JButton b, boolean box) {
         b.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseEntered(MouseEvent e) {
-                b.setBackground(BG_HOVER);
+                if (box)
+                    b.setBackground(BG_HOVER);
+                else
+                    b.setForeground(TEXT_MUTED);
             }
 
             @Override
             public void mouseExited(MouseEvent e) {
-                b.setBackground(BG_WINDOW);
+                if (box)
+                    b.setBackground(BG_WINDOW);
+                else
+                    b.setForeground(TEXT_PRIMARY);
             }
         });
-        return b;
     }
+
+    // shows the bubble sort execution time under the Total
+    public void setSortTime(long nanos) {
+        sortTimeLabel.setText(String.format("Bubble sort time: %.3f ms (%,d ns)", nanos / 1_000_000.0, nanos));
+    }
+
+    // ---------- Getters (used by the controller) ----------
 
     public JTextField getUsernameField() {
         return usernameField;
