@@ -127,7 +127,7 @@ public class NombitsController {
                 view.setSortTime(model.bubbleSortByPrice(priceAscending));
                 priceAscending = !priceAscending;
             } else if (choice == 1) {
-                model.selectionSortByName(nameAscending);
+                view.setSelectionSortTime(model.selectionSortByName(nameAscending));
                 nameAscending = !nameAscending;
             } else {
                 return;
@@ -242,7 +242,7 @@ public class NombitsController {
                 view,
                 "Found " + found.getOrderId()
                         + " | Customer: " + found.getCustomerName()
-                        + " | Total: $" + String.format("%.2f", found.getTotal())
+                        + " | Total: ₱" + String.format("%.2f", found.getTotal())
                         + " | Status: " + found.getStatus());
     }
 
@@ -269,11 +269,11 @@ public class NombitsController {
             for (int i = 0; i < model.currentOrder.size(); i++) {
                 MenuItem item = model.currentOrder.get(i);
                 sb.append(i + 1).append(". ").append(item.getName())
-                        .append(" - $").append(String.format("%.2f", item.getPrice())).append("\n");
+                        .append(" - ₱").append(String.format("%.2f", item.getPrice())).append("\n");
             }
             view.getCurrentOrderArea().setText(sb.toString().trim());
         }
-        view.getTotalAmountLabel().setText("$" + String.format("%.2f", model.total));
+        view.getTotalAmountLabel().setText("₱" + String.format("%.2f", model.total));
         view.getUndoLastChangeBtn().setEnabled(!model.currentOrder.isEmpty());
     }
 
@@ -285,7 +285,7 @@ public class NombitsController {
                     order.getOrderId(),
                     order.getCustomerName(),
                     order.getItemsSummary(),
-                    "$" + String.format("%.2f", order.getTotal()),
+                    "₱" + String.format("%.2f", order.getTotal()),
                     order.getStatus()
             });
         }

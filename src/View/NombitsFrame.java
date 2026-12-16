@@ -52,7 +52,7 @@ public class NombitsFrame extends JFrame {
     private JTextArea currentOrderArea, nextUpItemsArea, preparingItemsArea;
     private JLabel totalAmountLabel, selectedOrderLabel, nextUpOrderLabel, nextUpStatusLabel, preparingOrderLabel,
             preparingStatusLabel, queueLabel, loginStatusLabel;
-    private JLabel sortTimeLabel;
+    private JLabel sortTimeLabel, selectionTimeLabel;
     private JTable incomingOrdersTable;
     private DefaultTableModel ordersTableModel;
 
@@ -164,7 +164,7 @@ public class NombitsFrame extends JFrame {
     private JPanel menuView() {
         searchMenuField = new JTextField("Search Menu", 15);
         styleUnderline(searchMenuField);
-        sortPriceBtn = flatBtn("Sort Price");
+        sortPriceBtn = flatBtn("Sort");
 
         JPanel searchSort = flow(FlowLayout.RIGHT, 18, searchMenuField, sortPriceBtn);
         JPanel top = cardPanelBox(new BorderLayout());
@@ -174,7 +174,12 @@ public class NombitsFrame extends JFrame {
         // left: menu grid (scrollable)
         menuGridPanel = new JPanel(new GridLayout(0, 2, 16, 16));
         menuGridPanel.setOpaque(false);
-        JScrollPane menuScroll = scroll(menuGridPanel);
+        // holder keeps each card at its normal height, even when only a few items match
+        // the search
+        JPanel menuHolder = new JPanel(new BorderLayout());
+        menuHolder.setOpaque(false);
+        menuHolder.add(menuGridPanel, BorderLayout.NORTH);
+        JScrollPane menuScroll = scroll(menuHolder);
 
         JPanel left = cardPanelBox(new BorderLayout(0, 12));
         left.add(lbl("Menu Items", FONT_SECTION, TEXT_PRIMARY), BorderLayout.NORTH);
@@ -197,9 +202,14 @@ public class NombitsFrame extends JFrame {
         JPanel totalSection = new JPanel(new BorderLayout(0, 8));
         totalSection.setOpaque(false);
         sortTimeLabel = lbl("Bubble sort time: -", FONT_SMALL, TEXT_MUTED);
+        selectionTimeLabel = lbl("Selection sort time: -", FONT_SMALL, TEXT_MUTED);
+        JPanel timeRows = new JPanel(new GridLayout(2, 1, 0, 2));
+        timeRows.setOpaque(false);
+        timeRows.add(sortTimeLabel);
+        timeRows.add(selectionTimeLabel);
         totalSection.add(sep, BorderLayout.NORTH);
         totalSection.add(totalRow, BorderLayout.CENTER);
-        totalSection.add(sortTimeLabel, BorderLayout.SOUTH);
+        totalSection.add(timeRows, BorderLayout.SOUTH);
 
         JPanel mid = new JPanel(new BorderLayout(0, 8));
         mid.setOpaque(false);
@@ -571,6 +581,11 @@ public class NombitsFrame extends JFrame {
     // shows the bubble sort execution time under the Total
     public void setSortTime(long nanos) {
         sortTimeLabel.setText(String.format("Bubble sort time: %.3f ms (%,d ns)", nanos / 1_000_000.0, nanos));
+    }
+
+    // shows the selection sort execution time under the Total
+    public void setSelectionSortTime(long nanos) {
+        selectionTimeLabel.setText(String.format("Selection sort time: %.3f ms (%,d ns)", nanos / 1_000_000.0, nanos));
     }
 
     // ---------- Getters (used by the controller) ----------
